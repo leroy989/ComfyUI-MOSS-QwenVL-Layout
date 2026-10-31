@@ -15,7 +15,9 @@ A plain SD/SDXL CLIP cannot do this.
 Modes
 -----
 * Style box : optional single-line style_override forces every mode into that style
-              (in image mode the image's own style is ignored)
+              (in image mode the image's own style is ignored). It also feeds the
+              save_path output, e.g. "raw unpolished photography" ->
+              "raw unpolished photography/Img" (plug into a Save Image filename_prefix).
 * Text      : your short idea -> fully fleshed-out prompt
 * Image     : toggle use_image -> prompt that describes the connected image
 * Wildcard  : toggle use_wildcard -> your unordered list of ingredients (and/or
@@ -607,11 +609,23 @@ def resolve_items(clip, items, rng, seed, temperature):
 # The node
 # --------------------------------------------------------------------------- #
 
+def style_to_save_path(style, subfolder="Img"):
+    """Turn style_override into a save-folder prefix, e.g.
+    'raw unpolished photography' -> 'raw unpolished photography/Img'.
+    Spaces are kept (fine for ComfyUI folders); only characters that are illegal in
+    folder names or that ComfyUI treats specially (%date% tokens, path separators)
+    are removed. Empty style -> just 'Img'."""
+    name = re.sub(r'[<>:"/\\|?*%\x00-\x1f]', " ", style or "")
+    name = re.sub(r"\s+", " ", name).strip(" .")
+    name = name[:80].strip(" .")
+    return f"{name}/{subfolder}" if name else subfolder
+
+
 class KreaMossPromptBuilder:
     CATEGORY = "text/prompt"
     FUNCTION = "build"
-    RETURN_TYPES = ("STRING", "STRING", "STRING")
-    RETURN_NAMES = ("prompt", "negative_prompt", "wildcard_picks")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "STRING")
+    RETURN_NAMES = ("prompt", "negative_prompt", "wildcard_picks", "save_path")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -734,7 +748,8 @@ class KreaMossPromptBuilder:
         if not result:
             raise RuntimeError("The LLM returned an empty prompt. If thinking is on, raise max_tokens "
                                "(reasoning uses the same token budget).")
-        return (result, cfg["negative"], picks_report)
+        save_path = style_to_save_path(style_override)
+        return (result, cfg["negative"], picks_report, save_path)
 
 
 NODE_CLASS_MAPPINGS = {"KreaMossPromptBuilder": KreaMossPromptBuilder}
